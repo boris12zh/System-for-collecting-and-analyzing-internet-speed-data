@@ -9,10 +9,11 @@ Commands (all work without PySide6):
     export {csv,json} OUTPUT      export history (JSON includes statistics)
            [--days N]
 
-With no command, the PySide6 window is opened.
+With no command, the PySide6 window is opened (``--db`` works there too).
 """
 
 import argparse
+import logging
 import sys
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
@@ -25,6 +26,7 @@ from speed_tracker.core.statistics import calculate_statistics
 from speed_tracker.core.test_runner import SpeedTestRunner
 from speed_tracker.infrastructure.database import initialize_database
 from speed_tracker.infrastructure.exporters import CsvExporter, JsonExporter
+from speed_tracker.infrastructure.logging_setup import configure_logging
 from speed_tracker.infrastructure.repository import SQLiteResultRepository
 from speed_tracker.infrastructure.speedtest_provider import SpeedtestCliProvider
 
@@ -79,18 +81,29 @@ def _load(repository: ResultRepository, days: int | None) -> list[SpeedTestResul
     return repository.list_between(start=datetime.now(UTC) - timedelta(days=days))
 
 
-def _run_ui() -> int:
+def _run_ui(database_path: Path | None, provider: SpeedTestProvider | None) -> int:
     try:
-        from PySide6.QtWidgets import QApplication
+        from PySide6.QtWidgets import QApplication, QMessageBox
 
-        from speed_tracker.ui.main_window import MainWindow
+        from speed_tracker.ui.app import build_main_window
     except ImportError:
         print('The window requires PySide6: pip install -e ".[ui]"', file=sys.stderr)
         return 1
-    application = QApplication([])
-    window = MainWindow()
+    log_file = configure_logging()
+    logging.getLogger(__name__).info("Starting Speed Tracker UI (log: %s)", log_file)
+    existing = QApplication.instance()
+    application = existing if isinstance(existing, QApplication) else QApplication(sys.argv[:1])
+    application.setApplicationName("Speed Tracker")
+    try:
+        repository = SQLiteResultRepository(database_path)
+    except SpeedTrackerError as exc:
+        QMessageBox.critical(None, "Speed Tracker", f"Speed Tracker cannot start.\n\n{exc}")
+        return 1
+    window, _presenter, launcher = build_main_window(repository, provider or SpeedtestCliProvider())
     window.show()
-    return int(application.exec())
+    exit_code = int(application.exec())
+    launcher.wait_for_all()
+    return exit_code
 
 
 def main(
@@ -100,7 +113,7 @@ def main(
     """Entry point. ``provider`` can be injected so tests avoid the network."""
     args = build_parser().parse_args(argv)
     if args.command is None:
-        return _run_ui()
+        return _run_ui(args.db, provider)
 
     try:
         if args.command == "init-db":

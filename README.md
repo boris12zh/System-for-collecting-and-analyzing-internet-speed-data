@@ -1,8 +1,9 @@
 # Speed Tracker — collect and analyze internet speed data
 
-A Python 3.12+ application that measures your internet connection (download,
-upload, ping) with speedtest.net, stores every measurement in a local SQLite
-database, computes statistics, and exports history to CSV or JSON.
+A Python 3.12+ desktop application that measures your internet connection
+(download, upload, ping) with speedtest.net, stores every measurement in a local
+SQLite database, computes statistics, and exports history to CSV or JSON — from a
+PySide6 window or from the command line.
 
 ## Status
 
@@ -13,10 +14,13 @@ database, computes statistics, and exports history to CSV or JSON.
 | US03.3 | Speed test engine, statistics, CSV/JSON export | done |
 | US04.1 | Backend unit and integration tests | done |
 | US04.2 | Backend bug fixing and code cleanup | done |
-| US05 / US06 | PySide6 window, history table, UI tests | planned — `ui/` is still a placeholder |
+| US05.1 | Main window and live speed test panel | done |
+| US05.2 | History table, statistics panel and export buttons | done |
+| US06.1 | UI tests (pytest-qt) and responsiveness check | done |
+| US06.2 | UI bug fixing and error messages | done |
 | US07 | Installer / executable | planned — `packaging/` holds placeholders |
 
-The backend is usable today through the command-line interface below.
+For a 10-minute presentation see [DEMO.md](DEMO.md) (`scripts\demo.bat`).
 
 ## Setup
 
@@ -25,22 +29,40 @@ From the project folder:
 ```console
 python -m venv .venv
 .venv\Scripts\activate
-python -m pip install -e ".[measurement,dev]"
+python -m pip install -e ".[measurement,ui,dev,ui-test]"
+python -m speed_tracker          # opens the window
 ```
 
 On Linux/macOS use `source .venv/bin/activate`. Extras:
 
 | Extra | Contents | Needed for |
 |---|---|---|
-| `measurement` | speedtest-cli | the `run` command (real measurements) |
-| `dev` | pytest, pytest-cov, ruff, mypy | backend checks |
-| `ui` | PySide6 | the window (US05) |
-| `ui-test` | pytest-qt | UI tests (US06); requires a Qt binding |
+| `measurement` | speedtest-cli | real measurements (window and `run` command) |
+| `ui` | PySide6-Essentials (Qt Widgets) | the window |
+| `dev` | pytest, pytest-cov, ruff, mypy | checks |
+| `ui-test` | pytest-qt | UI tests; requires `ui` |
 | `build` | PyInstaller | packaging (US07) |
 
 > `pytest-qt` refuses to load without a Qt binding, so it lives in `ui-test`,
-> not `dev`. Note that the pinned `PySide6==6.8.3` has no wheels for Python 3.14;
-> use Python 3.12/3.13 for UI work or update the pin in US05.
+> not `dev`. The UI uses `PySide6-Essentials` 6.10.3: newer full `PySide6` wheels
+> contain file paths longer than the default Windows 260-character limit and fail
+> to install in deeply nested project folders.
+
+## The window
+
+- **Live speed test** — *Start speed test* runs the measurement on a background
+  thread; ping, download and upload appear as soon as each is measured, and the
+  window stays responsive. The button is disabled while a test runs, and the
+  window cannot be closed mid-test.
+- **Show** — filter history and statistics: all time, last 24 hours, 7 or 30 days.
+- **History** — every saved test, newest first, in local time.
+- **Statistics** — min, max, mean, median and standard deviation per metric.
+- **Export CSV… / Export JSON…** — export the results currently shown.
+- **Errors** — shown in a red banner in plain language (for example *"No internet
+  connection: speedtest.net could not be reached."*); failed tests save nothing.
+  Technical details go to `%LOCALAPPDATA%\SpeedTracker\logs\speed_tracker.log`.
+
+`python -m speed_tracker --db demo.db` opens the window on another database file.
 
 ## Command-line usage
 
@@ -55,7 +77,6 @@ python -m speed_tracker init-db                  # create/upgrade the database
 python -m speed_tracker --db other.db list       # use a different database file
 ```
 
-Without a command, `python -m speed_tracker` opens the (placeholder) window.
 Failures such as no internet connection, an unwritable export path or a damaged
 database are reported as one-line `Error: ...` messages with exit code 1.
 
@@ -68,18 +89,19 @@ and `$XDG_DATA_HOME/SpeedTracker/` (default `~/.local/share/SpeedTracker/`) else
 python -m pytest
 python -m ruff check src tests scripts
 python -m ruff format --check src tests scripts
-python -m mypy src/speed_tracker/core src/speed_tracker/infrastructure src/speed_tracker/__main__.py
+python -m mypy src/speed_tracker
 ```
 
 On Windows `scripts\run_checks.bat` runs all of them and requires at least 90 %
-coverage of the backend (`core`, `infrastructure`, `__main__`). Tests never use
-the network: the speed test provider is replaced by fakes.
+coverage of the whole package. Tests never use the network (the speed test
+provider is replaced by fakes) and UI tests run off-screen (`QT_QPA_PLATFORM=offscreen`).
 
 | Folder | What is tested |
 |---|---|
-| `tests/unit/` | models, statistics, runner, speedtest-cli adapter (fake client), paths |
+| `tests/unit/` | models, statistics, runner, speedtest-cli adapter (fake client), friendly error messages, presenter (UI logic without Qt), logging, paths |
 | `tests/integration/` | real SQLite files (schema, migrations, queries, errors), real export files, full CLI pipeline run → list → stats → export |
-| `tests/ui/`, `tests/smoke/` | reserved for US06 / US07 |
+| `tests/ui/` | real window with pytest-qt: button states, live updates, responsiveness during a test, UI-thread updates, error banner, period filter, export dialogs, closing during a test, start-up through `python -m speed_tracker` |
+| `tests/smoke/` | reserved for US07 (installer) |
 
 ## Architecture
 
@@ -97,12 +119,17 @@ src/speed_tracker/
 │   ├── repository.py      # SQLiteResultRepository
 │   ├── speedtest_provider.py  # SpeedtestCliProvider (speedtest-cli)
 │   ├── exporters.py       # CsvExporter, JsonExporter (atomic writes)
+│   ├── logging_setup.py   # rotating log file in the data folder
 │   └── paths.py           # per-user data folder
-└── ui/                    # PySide6 placeholders (US05)
+└── ui/                    # PySide6, Model-View-Presenter
+    ├── presenter.py       # all UI logic, no Qt imports (unit-tested)
+    ├── main_window.py     # widgets and layout only
+    ├── worker.py          # QThread running SpeedTestRunner off the UI thread
+    └── app.py             # wires window + presenter + backend
 ```
 
-All expected failures derive from `SpeedTrackerError`, so a caller (CLI now,
-UI later) can catch a single exception type and show its message.
+All expected failures derive from `SpeedTrackerError`, so the CLI and the window
+catch a single exception type and show its message.
 
 ## Database schema
 

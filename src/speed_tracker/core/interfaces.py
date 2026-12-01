@@ -8,10 +8,21 @@ from typing import Protocol
 from speed_tracker.core.models import SpeedTestResult, StatisticsSummary
 
 ProgressCallback = Callable[[str], None]
+"""Receives human-readable status messages ("Measuring download speed")."""
+
+MetricCallback = Callable[[str, float], None]
+"""Receives each value as soon as it is measured: (metric name, value).
+
+Metric names are ``"ping_ms"``, ``"download_mbps"`` and ``"upload_mbps"``.
+"""
 
 
 class SpeedTestProvider(Protocol):
-    def run_test(self, on_progress: ProgressCallback | None = None) -> SpeedTestResult:
+    def run_test(
+        self,
+        on_progress: ProgressCallback | None = None,
+        on_metric: MetricCallback | None = None,
+    ) -> SpeedTestResult:
         """Measure ping, download and upload; raise ``SpeedTestError`` on failure."""
         ...
 

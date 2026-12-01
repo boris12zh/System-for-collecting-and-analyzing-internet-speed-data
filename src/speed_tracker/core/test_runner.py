@@ -1,6 +1,7 @@
 """Use case orchestrating one speed test: measure, then persist (US03.3)."""
 
 from speed_tracker.core.interfaces import (
+    MetricCallback,
     ProgressCallback,
     ResultRepository,
     SpeedTestProvider,
@@ -19,9 +20,13 @@ class SpeedTestRunner:
         self.provider = provider
         self.repository = repository
 
-    def run(self, on_progress: ProgressCallback | None = None) -> SpeedTestResult:
+    def run(
+        self,
+        on_progress: ProgressCallback | None = None,
+        on_metric: MetricCallback | None = None,
+    ) -> SpeedTestResult:
         """Measure once and return the stored result (with its database ID)."""
-        result = self.provider.run_test(on_progress)
+        result = self.provider.run_test(on_progress, on_metric)
         saved = self.repository.save(result)
         if on_progress is not None:
             on_progress("Result saved")

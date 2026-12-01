@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.3.0 — Sprint 3: US05, US06 (+ demo)
+
+### Window (US05.1 / US05.2)
+- PySide6 main window (MVP): live speed test panel with download/upload/ping
+  cards, start button, busy indicator and status text; history table; statistics
+  panel; period filter (all time / 24 h / 7 / 30 days); CSV and JSON export with
+  a save dialog. `--db` also works for the window.
+- Speed tests run on a `QThread`; results are delivered to the UI thread.
+- Live metrics: providers report ping, download and upload as soon as each is
+  measured (`MetricCallback`), so the cards fill in during the test.
+- Rotating log file in `%LOCALAPPDATA%\SpeedTracker\logs`.
+
+### UI tests (US06.1)
+- Presenter unit tests without Qt; pytest-qt tests on the real window, including
+  a responsiveness check (the event loop keeps running during a test) and a check
+  that all view updates happen on the UI thread.
+
+### Fixes and error messages (US06.2)
+- Network failures are shown in plain language ("No internet connection…",
+  "timed out…", "server list…") instead of raw library errors; details are logged.
+- Unexpected exceptions in the worker can no longer leave the UI stuck in
+  "Testing…"; double clicks cannot start two tests; closing during a test is refused.
+- `PySide6==6.8.3` (no Python 3.14 wheels) replaced by `PySide6-Essentials==6.10.3`;
+  newer full PySide6 wheels fail under the Windows 260-character path limit.
+- `pytest-qt` updated to 4.5.0.
+
+### Demo
+- `DEMO.md`: 10-minute presentation plan with fallbacks.
+- `scripts\demo.bat` and `scripts/demo_database.py`: sample history in a separate
+  demo database (rows labeled "Sample data (not measured)").
+- `run_checks.bat` now type-checks and measures coverage for the whole package.
+
 ## 0.2.0 — US03.2, US03.3, US04.1, US04.2
 
 ### Database (US03.2)

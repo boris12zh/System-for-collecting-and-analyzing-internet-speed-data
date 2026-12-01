@@ -11,7 +11,9 @@
 ## Definition of done (target for full project)
 
 Checks pass; local backup exists; changelog updated; the UI remains responsive;
-the final installed app works. The backend (US03, US04) is complete and must keep
-≥ 90 % coverage (`scripts\run_checks.bat`); UI and packaging are later stories.
+the final installed app works. Backend (US03, US04) and UI (US05, US06) are
+complete and must keep ≥ 90 % coverage (`scripts\run_checks.bat`); packaging is US07.
+UI logic belongs in `ui/presenter.py` (no Qt imports); `main_window.py` only
+displays. Long operations must run on the worker thread.
 Tests must never use the real network — inject a fake `SpeedTestProvider` or a
 fake speedtest client (see `tests/fakes.py`).

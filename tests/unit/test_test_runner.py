@@ -63,3 +63,11 @@ def test_failed_measurement_saves_nothing() -> None:
     with pytest.raises(SpeedTestError, match="offline"):
         runner.run()
     assert repository.saved == []
+
+
+def test_live_metrics_are_forwarded(make_result: Callable[..., SpeedTestResult]) -> None:
+    runner = SpeedTestRunner(FakeProvider(make_result(ping=7.0)), InMemoryRepository())
+    metrics: dict[str, float] = {}
+    runner.run(on_metric=metrics.__setitem__)
+    assert metrics["ping_ms"] == 7.0
+    assert set(metrics) == {"ping_ms", "download_mbps", "upload_mbps"}
