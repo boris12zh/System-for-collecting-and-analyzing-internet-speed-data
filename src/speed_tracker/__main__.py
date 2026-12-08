@@ -19,6 +19,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from speed_tracker import __version__
 from speed_tracker.core.errors import SpeedTrackerError
 from speed_tracker.core.interfaces import ResultExporter, ResultRepository, SpeedTestProvider
 from speed_tracker.core.models import MetricSummary, SpeedTestResult
@@ -45,6 +46,7 @@ def build_parser() -> argparse.ArgumentParser:
         prog="speed_tracker", description="Collect and analyze internet speed measurements."
     )
     parser.add_argument("--db", type=Path, help="Use this database file instead of the default")
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     commands = parser.add_subparsers(dest="command", metavar="command")
     commands.add_parser("init-db", help="Create or upgrade the database")
     commands.add_parser("run", help="Run one speed test and save the result")

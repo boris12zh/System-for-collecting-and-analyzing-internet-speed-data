@@ -1,3 +1,4 @@
 """Speed Tracker application package."""
 
-__version__ = "0.1.0"
+# Single source of the version: pyproject.toml, the installer and --version read it.
+__version__ = "1.0.0"

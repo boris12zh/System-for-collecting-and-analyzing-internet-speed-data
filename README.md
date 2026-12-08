@@ -18,9 +18,33 @@ PySide6 window or from the command line.
 | US05.2 | History table, statistics panel and export buttons | done |
 | US06.1 | UI tests (pytest-qt) and responsiveness check | done |
 | US06.2 | UI bug fixing and error messages | done |
-| US07 | Installer / executable | planned — `packaging/` holds placeholders |
+| US07 | Full pipeline: `.exe`, installer, smoke tests | done |
+| US08 | Maintenance: CI on GitHub, maintenance guide | done |
 
-For a 10-minute presentation see [DEMO.md](DEMO.md) (`scripts\demo.bat`).
+- **Users:** run `SpeedTrackerSetup.exe` (see [Installing](#installing)).
+- **Presentation:** [DEMO.md](DEMO.md) (`scripts\demo.bat`).
+- **Maintainers:** [MAINTENANCE.md](MAINTENANCE.md) — updates, releases, troubleshooting.
+
+## Installing
+
+`SpeedTrackerSetup.exe` installs Speed Tracker for the current Windows user — no
+administrator rights needed — into `%LOCALAPPDATA%\Programs\Speed Tracker`, with
+a Start-menu entry (and an optional desktop icon). The installer is available in
+English and Bulgarian. Uninstall it from *Settings → Apps*; your measurement
+history in `%LOCALAPPDATA%\SpeedTracker` is kept.
+
+To build the installer yourself (needs Inno Setup 6:
+`winget install -e --id JRSoftware.InnoSetup --scope user`):
+
+```console
+python -m pip install -e ".[measurement,ui,build,dev,ui-test]"
+scripts\build_installer.bat
+```
+
+It creates `dist\SpeedTracker\SpeedTracker.exe` (PyInstaller) and
+`dist\installer\SpeedTrackerSetup.exe` (Inno Setup), then runs the smoke tests:
+the `.exe` commands, the window start-up, and a silent install → launch →
+uninstall cycle that checks the user's data survives.
 
 ## Setup
 
@@ -41,7 +65,7 @@ On Linux/macOS use `source .venv/bin/activate`. Extras:
 | `ui` | PySide6-Essentials (Qt Widgets) | the window |
 | `dev` | pytest, pytest-cov, ruff, mypy | checks |
 | `ui-test` | pytest-qt | UI tests; requires `ui` |
-| `build` | PyInstaller | packaging (US07) |
+| `build` | PyInstaller | building the `.exe` |
 
 > `pytest-qt` refuses to load without a Qt binding, so it lives in `ui-test`,
 > not `dev`. The UI uses `PySide6-Essentials` 6.10.3: newer full `PySide6` wheels
@@ -75,6 +99,7 @@ python -m speed_tracker export csv history.csv   # one row per measurement
 python -m speed_tracker export json history.json --days 30   # results + statistics
 python -m speed_tracker init-db                  # create/upgrade the database
 python -m speed_tracker --db other.db list       # use a different database file
+python -m speed_tracker --version                # show the version
 ```
 
 Failures such as no internet connection, an unwritable export path or a damaged
@@ -87,21 +112,23 @@ and `$XDG_DATA_HOME/SpeedTracker/` (default `~/.local/share/SpeedTracker/`) else
 
 ```console
 python -m pytest
-python -m ruff check src tests scripts
-python -m ruff format --check src tests scripts
+python -m ruff check src tests scripts packaging
+python -m ruff format --check src tests scripts packaging
 python -m mypy src/speed_tracker
 ```
 
 On Windows `scripts\run_checks.bat` runs all of them and requires at least 90 %
 coverage of the whole package. Tests never use the network (the speed test
 provider is replaced by fakes) and UI tests run off-screen (`QT_QPA_PLATFORM=offscreen`).
+The same checks run on GitHub for every push to `main`
+(`.github/workflows/checks.yml`).
 
 | Folder | What is tested |
 |---|---|
 | `tests/unit/` | models, statistics, runner, speedtest-cli adapter (fake client), friendly error messages, presenter (UI logic without Qt), logging, paths |
 | `tests/integration/` | real SQLite files (schema, migrations, queries, errors), real export files, full CLI pipeline run → list → stats → export |
 | `tests/ui/` | real window with pytest-qt: button states, live updates, responsiveness during a test, UI-thread updates, error banner, period filter, export dialogs, closing during a test, start-up through `python -m speed_tracker` |
-| `tests/smoke/` | reserved for US07 (installer) |
+| `tests/smoke/` | the built `.exe` and installer (marker `smoke`, run by `build_installer.bat`, skipped in the normal run) |
 
 ## Architecture
 
@@ -126,6 +153,12 @@ src/speed_tracker/
     ├── main_window.py     # widgets and layout only
     ├── worker.py          # QThread running SpeedTestRunner off the UI thread
     └── app.py             # wires window + presenter + backend
+
+packaging/
+├── launcher.py            # entry point of SpeedTracker.exe
+├── speed_tracker.spec     # PyInstaller build (fails if speedtest-cli is missing)
+├── installer.iss          # Inno Setup: per-user install, keeps data on uninstall
+└── assets/icon.ico        # application icon (copy in src/speed_tracker/ui/)
 ```
 
 All expected failures derive from `SpeedTrackerError`, so the CLI and the window

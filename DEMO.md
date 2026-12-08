@@ -27,8 +27,8 @@ Excel (for the CSV), and the terminal.
 | 5:00–6:30 | Period selector, export buttons | Choose **Last 7 days** → table and statistics change. **Export CSV…** → open in Excel. **Export JSON…** → open in VS Code and point at the `summary` block (min/max/mean/median/std dev). |
 | 6:30–7:30 | Error handling | Turn Wi-Fi off, click Start → red banner: "No internet connection: speedtest.net could not be reached…", nothing saved. Turn Wi-Fi on. Start a test and try to close the window → refused with a message until the test ends. |
 | 7:30–8:30 | Terminal | The backend works without the UI: `python -m speed_tracker stats --days 7`, `python -m speed_tracker export json out.json`. |
-| 8:30–9:30 | Terminal: `scripts\run_checks.bat` | Quality: ruff, strict mypy, 120+ automated tests (unit, integration, pytest-qt UI tests) with ~99% coverage. Tests use fakes, never the real network. |
-| 9:30–10:00 | GitHub commits, CHANGELOG | Progress per sprint; next sprint US07: installer (`SpeedTrackerSetup.exe`). Questions. |
+| 8:30–9:30 | Terminal: `scripts\run_checks.bat`; GitHub **Actions** tab | Quality: ruff, strict mypy, 128 automated tests (unit, integration, pytest-qt UI tests) with ~99% coverage, plus smoke tests of the installer. Tests use fakes, never the real network. The same checks run on GitHub for every push. |
+| 9:30–10:00 | `dist\installer\SpeedTrackerSetup.exe`, Start menu | The finished product: a normal Windows installer (no admin rights, English/Bulgarian); uninstalling keeps the history. Progress per sprint in GitHub commits and CHANGELOG. Questions. |
 
 ## If something goes wrong
 

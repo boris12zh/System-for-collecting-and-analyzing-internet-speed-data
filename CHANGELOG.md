@@ -1,5 +1,35 @@
 # Changelog
 
+## 1.0.0 — US07 full pipeline, US08 maintenance
+
+### Release pipeline (US07)
+- `SpeedTracker.exe` built with PyInstaller 6.22.3 (`packaging/speed_tracker.spec`,
+  windowed, with icon). The build fails if speedtest-cli would be missing, because
+  it is imported lazily and PyInstaller cannot see it on its own.
+- `SpeedTrackerSetup.exe` built with Inno Setup 6 (`packaging/installer.iss`):
+  per-user install without admin rights, Start-menu entry, optional desktop icon,
+  English and Bulgarian, uninstall keeps `%LOCALAPPDATA%\SpeedTracker`.
+- `scripts\build_installer.bat` builds both and runs the smoke tests.
+- Smoke tests (`tests/smoke`, marker `smoke`): `--version`, CLI pipeline in a
+  Cyrillic path, readable errors without traceback, window start-up, and silent
+  install → launch → uninstall with the user's data kept.
+- Verified by hand: a real speed test from the packaged `.exe`.
+
+### Maintenance (US08)
+- GitHub Actions workflow runs ruff, strict mypy and all tests with ≥ 90 %
+  coverage on Windows / Python 3.14 for every push and pull request.
+- `MAINTENANCE.md`: locations, routine checks, dependency updates, database
+  migrations, release procedure, backups and troubleshooting.
+- `--version` option; the version is defined once in `speed_tracker/__init__.py`
+  and read by `pyproject.toml` and the installer.
+
+### Fixes
+- `speed_tracker.__version__` still said 0.1.0 while the package was 0.3.0; the
+  version now has a single source (regression test in `tests/unit/test_packaging.py`).
+- The window now has the application icon (also in the `.exe` build).
+- `pyinstaller==6.12.0` could not build for Python 3.14 → 6.22.3.
+- `run_checks.bat` and CI also lint `packaging/`.
+
 ## 0.3.0 — Sprint 3: US05, US06 (+ demo)
 
 ### Window (US05.1 / US05.2)

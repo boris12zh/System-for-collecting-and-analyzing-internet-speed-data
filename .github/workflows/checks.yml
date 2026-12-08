@@ -1,0 +1,37 @@
+# US08 Maintenance: every push to main and every pull request runs the same
+# checks as scripts\run_checks.bat on a clean Windows machine.
+name: checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  checks:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install
+        run: python -m pip install -e ".[measurement,ui,dev,ui-test]"
+
+      - name: Lint (ruff)
+        run: python -m ruff check src tests scripts packaging
+
+      - name: Formatting (ruff)
+        run: python -m ruff format --check src tests scripts packaging
+
+      - name: Types (mypy, strict)
+        run: python -m mypy src/speed_tracker
+
+      - name: Tests with coverage (unit, integration, UI)
+        run: python -m pytest --cov=speed_tracker --cov-report=term-missing --cov-fail-under=90

@@ -12,7 +12,9 @@
 
 Checks pass; local backup exists; changelog updated; the UI remains responsive;
 the final installed app works. Backend (US03, US04) and UI (US05, US06) are
-complete and must keep ≥ 90 % coverage (`scripts\run_checks.bat`); packaging is US07.
+complete and must keep ≥ 90 % coverage (`scripts\run_checks.bat`). A release also
+needs `scripts\build_installer.bat` to pass (it runs the smoke tests); see
+MAINTENANCE.md for the release steps. GitHub Actions must be green on `main`.
 UI logic belongs in `ui/presenter.py` (no Qt imports); `main_window.py` only
 displays. Long operations must run on the worker thread.
 Tests must never use the real network — inject a fake `SpeedTestProvider` or a

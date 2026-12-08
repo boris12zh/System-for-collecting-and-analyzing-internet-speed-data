@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QStandardPaths, Qt
-from PySide6.QtGui import QCloseEvent, QFont
+from PySide6.QtGui import QCloseEvent, QFont, QIcon
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -38,6 +38,7 @@ if TYPE_CHECKING:
     from speed_tracker.ui.presenter import SpeedTrackerPresenter
 
 EMPTY = "—"
+ICON_PATH = Path(__file__).with_name("icon.ico")
 HISTORY_COLUMNS = ("Date & time", "Download (Mbps)", "Upload (Mbps)", "Ping (ms)", "Server")
 STATISTIC_COLUMNS = ("Min", "Max", "Mean", "Median", "Std dev")
 STATISTIC_ROWS = ("Download (Mbps)", "Upload (Mbps)", "Ping (ms)")
@@ -81,6 +82,8 @@ class MainWindow(QMainWindow):
         super().__init__()
         self._presenter: SpeedTrackerPresenter | None = None
         self.setWindowTitle("Speed Tracker")
+        if ICON_PATH.exists():  # also bundled next to this module in the .exe build
+            self.setWindowIcon(QIcon(str(ICON_PATH)))
         self.resize(1000, 720)
         self.setMinimumSize(760, 560)
         self.setStyleSheet(STYLE)
