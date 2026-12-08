@@ -69,7 +69,8 @@ Never edit an existing migration step: users already have databases built by it.
    and runs the smoke tests.
 5. Install it once by hand over the previous version and check that the history
    is still there.
-6. `scripts\backup.bat vX.Y.Z`, commit, push to `main`, then tag the release:
+6. `scripts\backup.bat vX.Y.Z`, commit (including `dist\installer\SpeedTrackerSetup.exe`),
+   push to `main`, then tag the release:
    `git tag vX.Y.Z` and `git push origin vX.Y.Z`. Attach
    `SpeedTrackerSetup.exe` to a GitHub release for that tag.
 
@@ -79,7 +80,7 @@ Windows recognizes upgrades and uninstalls.
 ## Backups
 
 - **Project:** `scripts\backup.bat LABEL` creates `backups\speed-tracker_LABEL_[DATE].zip`
-  (ignored by Git; GitHub history is the main version control).
+  (committed to GitHub as per-story snapshots; Git history is the main version control).
 - **A user's history:** close the app and copy `speed_tracker.db`. Restoring is
   copying it back. Exports (`Export JSON…`) are a readable backup too.
 

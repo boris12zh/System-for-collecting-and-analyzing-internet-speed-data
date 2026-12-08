@@ -27,7 +27,7 @@ PySide6 window or from the command line.
 
 ## Installing
 
-`SpeedTrackerSetup.exe` installs Speed Tracker for the current Windows user — no
+`dist\installer\SpeedTrackerSetup.exe` (in this repository) installs Speed Tracker for the current Windows user — no
 administrator rights needed — into `%LOCALAPPDATA%\Programs\Speed Tracker`, with
 a Start-menu entry (and an optional desktop icon). The installer is available in
 English and Bulgarian. Uninstall it from *Settings → Apps*; your measurement

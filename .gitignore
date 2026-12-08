@@ -12,13 +12,11 @@ venv/
 .coverage
 htmlcov/
 
-# Build output (US07)
+# Build output (US07): only the finished installer is kept in Git
 build/
-dist/
+dist/*
+!dist/installer/
 
 # Local data
 *.db
 *.sqlite3
-
-# Local per-story backup archives (scripts/backup.bat)
-backups/*.zip
