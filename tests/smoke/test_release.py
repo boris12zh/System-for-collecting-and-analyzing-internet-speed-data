@@ -20,6 +20,7 @@ import pytest
 
 from speed_tracker import __version__
 from speed_tracker.core.models import SpeedTestResult
+from speed_tracker.infrastructure.profiles import register_profile
 from speed_tracker.infrastructure.repository import SQLiteResultRepository
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -48,11 +49,12 @@ def app_environment(local_app_data: Path) -> dict[str, str]:
 
 
 def run(
-    args: list[str | Path], env: dict[str, str] | None = None
+    args: list[str | Path], env: dict[str, str] | None = None, password: str | None = None
 ) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [str(a) for a in args],
         capture_output=True,
+        input=password,
         text=True,
         encoding="utf-8",
         errors="replace",
@@ -83,10 +85,11 @@ def processes() -> Iterator[list[subprocess.Popen[bytes]]]:
 def launch_window(
     exe: Path, local_app_data: Path, processes: list[subprocess.Popen[bytes]]
 ) -> Path:
-    """Start the window and return the database path once the app has initialized it."""
+    """Start the sign-in window; seed a profile to verify uninstall retention."""
+    database = local_app_data / "SpeedTracker" / "profiles" / "personal.db"
+    register_profile(database, "smoke", "smoke-test-only")
     process = subprocess.Popen([str(exe)], env=app_environment(local_app_data))
     processes.append(process)
-    database = local_app_data / "SpeedTracker" / "speed_tracker.db"
     log_file = local_app_data / "SpeedTracker" / "logs" / "speed_tracker.log"
     wait_for(lambda: database.exists() and log_file.exists(), "database and log file")
     time.sleep(2)  # the window must keep running, not crash right after start-up
@@ -108,17 +111,19 @@ def test_exe_command_line_pipeline(tmp_path: Path) -> None:
     """Database, statistics and export work inside the frozen build."""
     require(EXE)
     database = tmp_path / "Измервания" / "history.db"  # Cyrillic path on purpose
-    assert run([EXE, "--db", database, "init-db"]).returncode == 0
+    register_profile(database, "smoke", "smoke-test-only")
+    flags = [EXE, "--db", database, "--username", "smoke", "--password-stdin"]
+    assert run([*flags, "init-db"], password="smoke-test-only\n").returncode == 0
     repository = SQLiteResultRepository(database)
     for download in (80.0, 100.0, 120.0):
         repository.save(SpeedTestResult(download, 20.0, 10.0, server_name="Smoke test"))
 
-    stats = run([EXE, "--db", database, "stats"])
+    stats = run([*flags, "stats"], password="smoke-test-only\n")
     assert stats.returncode == 0
     assert stats.stdout.startswith("3 test(s)")
 
     export = tmp_path / "export.json"
-    assert run([EXE, "--db", database, "export", "json", export]).returncode == 0
+    assert run([*flags, "export", "json", export], password="smoke-test-only\n").returncode == 0
     document = json.loads(export.read_text(encoding="utf-8"))
     assert document["count"] == 3
     assert document["summary"]["download"]["mean"] == 100.0

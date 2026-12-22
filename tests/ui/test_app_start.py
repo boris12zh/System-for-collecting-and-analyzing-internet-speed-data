@@ -8,6 +8,8 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 from pytestqt.qtbot import QtBot
 
 import speed_tracker.__main__ as entry
+from speed_tracker.infrastructure.profiles import Profile, register_profile
+from speed_tracker.ui.profile_dialog import ProfileDialog
 from tests.fakes import FakeProvider
 
 
@@ -19,6 +21,13 @@ def no_real_logs(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 def test_window_starts_and_exits(
     qtbot: QtBot, monkeypatch: pytest.MonkeyPatch, db_path: Path
 ) -> None:
+    profile = register_profile(db_path, "tester", "test-password")
+
+    def fake_login(self: ProfileDialog) -> int:
+        self.profile = profile
+        return 1
+
+    monkeypatch.setattr(ProfileDialog, "exec", fake_login)
     shown: list[str] = []
 
     def fake_exec(self: QApplication) -> int:  # instead of blocking in the event loop
@@ -27,7 +36,7 @@ def test_window_starts_and_exits(
 
     monkeypatch.setattr(QApplication, "exec", fake_exec)
     assert entry.main(["--db", str(db_path)], provider=FakeProvider()) == 0
-    assert "Speed Tracker" in shown
+    assert "Speed Tracker — tester" in shown
     assert db_path.exists()
     for widget in QApplication.topLevelWidgets():
         widget.close()
@@ -40,6 +49,12 @@ def test_database_problem_shows_message_box(
     monkeypatch.setattr(QMessageBox, "critical", lambda _p, _t, text: messages.append(text))
     blocker = tmp_path / "file"
     blocker.write_text("x")
+
+    def fake_login(self: ProfileDialog) -> int:
+        self.profile = Profile("tester", blocker / "db.sqlite3")
+        return 1
+
+    monkeypatch.setattr(ProfileDialog, "exec", fake_login)
     assert entry.main(["--db", str(blocker / "db.sqlite3")], provider=FakeProvider()) == 1
     assert messages and messages[0].startswith("Speed Tracker cannot start.")
 

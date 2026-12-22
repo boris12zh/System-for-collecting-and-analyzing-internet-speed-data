@@ -20,6 +20,7 @@ PySide6 window or from the command line.
 | US06.2 | UI bug fixing and error messages | done |
 | US07 | Full pipeline: `.exe`, installer, smoke tests | done |
 | US08 | Maintenance: CI on GitHub, maintenance guide | done |
+| 1.1.0 | Password-protected local profiles, profile backup, history grouped by day | done |
 
 - **Users:** run `SpeedTrackerSetup.exe` (see [Installing](#installing)).
 - **Presentation:** [DEMO.md](DEMO.md) (`scripts\demo.bat`).
@@ -57,6 +58,8 @@ python -m pip install -e ".[measurement,ui,dev,ui-test]"
 python -m speed_tracker          # opens the window
 ```
 
+On Windows, `scripts\start.bat` does all of this in one step.
+
 On Linux/macOS use `source .venv/bin/activate`. Extras:
 
 | Extra | Contents | Needed for |
@@ -74,39 +77,59 @@ On Linux/macOS use `source .venv/bin/activate`. Extras:
 
 ## The window
 
+- **Sign-in** — the window opens after you sign in to a local profile (one database
+  file per profile). First time: enter a username and a password (8+ characters),
+  confirm it and press *Create profile*.
+- **Upgrading from 1.0.0** — the old history is not opened automatically. In the
+  sign-in dialog, *Browse…* to `%LOCALAPPDATA%\SpeedTracker\speed_tracker.db`, fill in
+  a new username, password and confirmation, and press *Protect old history…*.
+  Select that same file when signing in later.
+- **Profile menu** — *Copy profile…* saves a complete copy (history and sign-in) for
+  backup or another computer; *Sign out* closes the window.
 - **Live speed test** — *Start speed test* runs the measurement on a background
   thread; ping, download and upload appear as soon as each is measured, and the
   window stays responsive. The button is disabled while a test runs, and the
   window cannot be closed mid-test.
 - **Show** — filter history and statistics: all time, last 24 hours, 7 or 30 days.
-- **History** — every saved test, newest first, in local time.
+- **History** — every saved test, newest first, in local time; *Group history by day*
+  adds a heading per date.
 - **Statistics** — min, max, mean, median and standard deviation per metric.
 - **Export CSV… / Export JSON…** — export the results currently shown.
 - **Errors** — shown in a red banner in plain language (for example *"No internet
   connection: speedtest.net could not be reached."*); failed tests save nothing.
   Technical details go to `%LOCALAPPDATA%\SpeedTracker\logs\speed_tracker.log`.
 
-`python -m speed_tracker --db demo.db` opens the window on another database file.
+`python -m speed_tracker --db demo.db` opens the sign-in dialog on another profile file.
+
+The password controls access inside the application only: the database file is not
+encrypted, and a forgotten password cannot be reset from the application.
 
 ## Command-line usage
 
+Every command needs `--username NAME` **before** the command and asks for the
+password (or reads it from redirected input with `--password-stdin`).
+
 ```console
-python -m speed_tracker run                      # measure once and save
-python -m speed_tracker list                     # history, newest first
-python -m speed_tracker stats                    # min/max/mean/median/stdev
-python -m speed_tracker stats --days 7           # ...for the last 7 days only
-python -m speed_tracker export csv history.csv   # one row per measurement
-python -m speed_tracker export json history.json --days 30   # results + statistics
-python -m speed_tracker init-db                  # create/upgrade the database
-python -m speed_tracker --db other.db list       # use a different database file
-python -m speed_tracker --version                # show the version
+python -m speed_tracker --username me register                 # create a profile
+python -m speed_tracker --username me run                      # measure once and save
+python -m speed_tracker --username me list                     # history, newest first
+python -m speed_tracker --username me stats                    # min/max/mean/median/stdev
+python -m speed_tracker --username me stats --days 7           # ...for the last 7 days only
+python -m speed_tracker --username me export csv history.csv   # one row per measurement
+python -m speed_tracker --username me export json history.json --days 30   # results + statistics
+python -m speed_tracker --username me backup copy.db           # copy the complete profile
+python -m speed_tracker --username me init-db                  # check/upgrade the database
+python -m speed_tracker --db other.db --username me list       # use a different profile file
+python -m speed_tracker --db old.db --username me register --adopt   # protect 1.0.0 history
+python -m speed_tracker --version                              # show the version (no sign-in)
 ```
 
 Failures such as no internet connection, an unwritable export path or a damaged
 database are reported as one-line `Error: ...` messages with exit code 1.
 
-The database lives in `%LOCALAPPDATA%\SpeedTracker\speed_tracker.db` on Windows
-and `$XDG_DATA_HOME/SpeedTracker/` (default `~/.local/share/SpeedTracker/`) elsewhere.
+The default profile is `%LOCALAPPDATA%\SpeedTracker\profiles\personal.db` on Windows
+and `profiles/personal.db` in `$XDG_DATA_HOME/SpeedTracker/` (default
+`~/.local/share/SpeedTracker/`) elsewhere.
 
 ## Checks
 
@@ -143,6 +166,7 @@ src/speed_tracker/
 │   └── errors.py          # SpeedTrackerError, SpeedTestError, ExportError
 ├── infrastructure/        # adapters to the outside world
 │   ├── database.py        # connections, schema, migrations, DatabaseError
+│   ├── profiles.py        # register, sign in, adopt old history, copy a profile
 │   ├── repository.py      # SQLiteResultRepository
 │   ├── speedtest_provider.py  # SpeedtestCliProvider (speedtest-cli)
 │   ├── exporters.py       # CsvExporter, JsonExporter (atomic writes)
@@ -150,6 +174,7 @@ src/speed_tracker/
 │   └── paths.py           # per-user data folder
 └── ui/                    # PySide6, Model-View-Presenter
     ├── presenter.py       # all UI logic, no Qt imports (unit-tested)
+    ├── profile_dialog.py  # sign-in / registration dialog
     ├── main_window.py     # widgets and layout only
     ├── worker.py          # QThread running SpeedTestRunner off the UI thread
     └── app.py             # wires window + presenter + backend
@@ -180,6 +205,9 @@ Table `speed_tests` (schema version 2, stored in `PRAGMA user_version`):
 An index on `(measured_at DESC, id DESC)` serves history and date-range queries.
 Databases created by 0.1.0 are upgraded automatically and keep their data; a
 database from a newer application version is refused instead of being damaged.
+
+Table `profile` holds one row per file: username, random salt and PBKDF2-SHA256
+password hash. The password itself is never stored.
 
 ## Export formats
 

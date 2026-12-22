@@ -27,3 +27,8 @@ def get_database_path() -> Path:
 def get_log_directory() -> Path:
     """Reserved for later logging support."""
     return get_data_directory() / "logs"
+
+
+def get_default_profile_path() -> Path:
+    """Suggested local profile. Other accounts use separate database files."""
+    return get_data_directory() / "profiles" / "personal.db"
