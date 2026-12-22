@@ -300,3 +300,21 @@ def test_window_fits_small_screens(build: Callable[..., Built]) -> None:
     window.resize(760, 560)  # the declared minimum size
     assert window.width() >= 760 and window.height() >= 560
     assert window.minimumSizeHint().width() <= 760
+
+
+def test_group_by_day_keeps_statistics(
+    build: Callable[..., Built], repository: SQLiteResultRepository
+) -> None:
+    first_day = datetime(2026, 1, 1, 12, tzinfo=UTC)
+    second_day = first_day + timedelta(days=2)
+    repository.save(SpeedTestResult(80, 20, 12, measured_at=first_day))
+    repository.save(SpeedTestResult(120, 25, 16, measured_at=second_day))
+    window, _, _ = build(FakeProvider())
+    original = window.statistics_table.item(0, 2).text()
+    window.group_by_day.setChecked(True)
+    assert window.history_table.rowCount() == 4
+    assert window.history_table.item(0, 0).text() == second_day.astimezone().date().isoformat()
+    assert window.history_table.item(1, 1).text() == "120.00"
+    assert window.statistics_table.item(0, 2).text() == original
+    window.group_by_day.setChecked(False)
+    assert window.history_table.rowCount() == 2

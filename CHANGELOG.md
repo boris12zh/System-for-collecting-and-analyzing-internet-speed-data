@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.1.0 — personal profiles
+
+- Password-protected local profiles, one SQLite file each
+  (`infrastructure/profiles.py`), with a sign-in dialog before the window opens.
+- *Protect old history…* / `register --adopt` attaches a profile to a 1.0.0 database.
+- *Copy profile…* / `backup OUTPUT` copies a complete profile.
+- **Changed:** CLI commands require `--username` and a password (`--password-stdin`
+  for scripts); the default database is now `profiles\personal.db`.
+- *Group history by day* option in the history table.
+- Exports refuse to overwrite the open profile database or use a wrong file extension.
+- `scripts\start.bat` sets up and starts the app; every `scripts\demo.bat` run uses
+  a new demo profile.
+- Fixed: commands crashed when printing a Cyrillic path with redirected output on
+  Windows systems that use a Western code page.
+- `backup.bat` also archives `DEMO.md` and `MAINTENANCE.md`.
+
 ## 1.0.0 — US07 full pipeline, US08 maintenance
 
 ### Release pipeline (US07)

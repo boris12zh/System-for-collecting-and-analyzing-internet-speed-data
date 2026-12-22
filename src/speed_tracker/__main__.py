@@ -1,6 +1,9 @@
 """Application composition root and command-line interface.
 
-Commands (all work without PySide6):
+Commands (all work without PySide6; --db and --username identify the profile):
+
+    register [--adopt]             create a profile or protect legacy history
+    backup OUTPUT                 copy the complete profile
 
     init-db                       create or upgrade the SQLite database
     run                           perform one real speed test and save it
@@ -13,10 +16,12 @@ With no command, the PySide6 window is opened (``--db`` works there too).
 """
 
 import argparse
+import io
 import logging
 import sys
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
+from getpass import getpass
 from pathlib import Path
 
 from speed_tracker import __version__
@@ -28,6 +33,8 @@ from speed_tracker.core.test_runner import SpeedTestRunner
 from speed_tracker.infrastructure.database import initialize_database
 from speed_tracker.infrastructure.exporters import CsvExporter, JsonExporter
 from speed_tracker.infrastructure.logging_setup import configure_logging
+from speed_tracker.infrastructure.paths import get_default_profile_path
+from speed_tracker.infrastructure.profiles import backup_profile, register_profile, sign_in
 from speed_tracker.infrastructure.repository import SQLiteResultRepository
 from speed_tracker.infrastructure.speedtest_provider import SpeedtestCliProvider
 
@@ -46,9 +53,17 @@ def build_parser() -> argparse.ArgumentParser:
         prog="speed_tracker", description="Collect and analyze internet speed measurements."
     )
     parser.add_argument("--db", type=Path, help="Use this database file instead of the default")
+    parser.add_argument("--username", help="Profile username (CLI commands)")
+    parser.add_argument(
+        "--password-stdin", action="store_true", help="Read password from redirected stdin"
+    )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     commands = parser.add_subparsers(dest="command", metavar="command")
-    commands.add_parser("init-db", help="Create or upgrade the database")
+    register = commands.add_parser("register", help="Create a personal profile")
+    register.add_argument("--adopt", action="store_true", help="Protect your existing history")
+    commands.add_parser("init-db", help="Check or upgrade the signed-in profile")
+    backup = commands.add_parser("backup", help="Copy your complete profile")
+    backup.add_argument("output", type=Path)
     commands.add_parser("run", help="Run one speed test and save the result")
     commands.add_parser("list", help="Show saved results, newest first")
     stats = commands.add_parser("stats", help="Show statistics for saved results")
@@ -87,7 +102,8 @@ def _run_ui(database_path: Path | None, provider: SpeedTestProvider | None) -> i
     try:
         from PySide6.QtWidgets import QApplication, QMessageBox
 
-        from speed_tracker.ui.app import build_main_window
+        from speed_tracker.ui.app import attach_profile_actions, build_main_window
+        from speed_tracker.ui.profile_dialog import ProfileDialog
     except ImportError:
         print('The window requires PySide6: pip install -e ".[ui]"', file=sys.stderr)
         return 1
@@ -96,16 +112,39 @@ def _run_ui(database_path: Path | None, provider: SpeedTestProvider | None) -> i
     existing = QApplication.instance()
     application = existing if isinstance(existing, QApplication) else QApplication(sys.argv[:1])
     application.setApplicationName("Speed Tracker")
+    dialog = ProfileDialog(database_path)
+    if not dialog.exec() or dialog.profile is None:
+        return 0
+    profile = dialog.profile
     try:
-        repository = SQLiteResultRepository(database_path)
+        repository = SQLiteResultRepository(profile.path)
     except SpeedTrackerError as exc:
         QMessageBox.critical(None, "Speed Tracker", f"Speed Tracker cannot start.\n\n{exc}")
         return 1
     window, _presenter, launcher = build_main_window(repository, provider or SpeedtestCliProvider())
+    attach_profile_actions(window, profile)
     window.show()
     exit_code = int(application.exec())
     launcher.wait_for_all()
     return exit_code
+
+
+def _read_password(prompt: str, from_stdin: bool) -> str:
+    if from_stdin:
+        if sys.stdin is None:
+            raise EOFError
+        line = sys.stdin.readline()
+        if not line:
+            raise EOFError
+        return line.rstrip("\r\n")
+    return getpass(prompt)
+
+
+def _tolerate_unprintable_output() -> None:
+    """Print '?' instead of crashing when a path does not fit the console code page."""
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(errors="replace")
 
 
 def main(
@@ -113,16 +152,41 @@ def main(
     provider: SpeedTestProvider | None = None,
 ) -> int:
     """Entry point. ``provider`` can be injected so tests avoid the network."""
+    _tolerate_unprintable_output()
     args = build_parser().parse_args(argv)
     if args.command is None:
         return _run_ui(args.db, provider)
 
     try:
+        path = args.db or get_default_profile_path()
+        if not args.username:
+            print("Error: specify --username before the command.", file=sys.stderr)
+            return 1
+        try:
+            password = _read_password("Profile password: ", args.password_stdin)
+            if args.command == "register":
+                confirmation = _read_password("Confirm password: ", args.password_stdin)
+                if confirmation != password:
+                    raise SpeedTrackerError("Passwords do not match.")
+        except (EOFError, OSError):
+            print(
+                "Error: password input unavailable. Use the desktop sign-in dialog.",
+                file=sys.stderr,
+            )
+            return 1
+        if args.command == "register":
+            profile = register_profile(path, args.username, password, adopt=args.adopt)
+            print(f"Profile created: {profile.path}")
+            return 0
+        profile = sign_in(path, args.username, password)
         if args.command == "init-db":
-            print(f"SQLite database ready: {initialize_database(args.db)}")
+            print(f"SQLite database ready: {initialize_database(profile.path)}")
+            return 0
+        if args.command == "backup":
+            print(f"Profile copied: {backup_profile(profile, args.output)}")
             return 0
 
-        repository = SQLiteResultRepository(args.db)
+        repository = SQLiteResultRepository(profile.path)
 
         if args.command == "run":
             runner = SpeedTestRunner(provider or SpeedtestCliProvider(), repository)
@@ -148,6 +212,11 @@ def main(
             print(_format_metric("Upload", "Mbps", summary.upload))
             print(_format_metric("Ping", "ms", summary.ping))
         elif args.command == "export":
+            if args.output.resolve() == profile.path or args.output.suffix.lower() not in (
+                "",
+                f".{args.format}",
+            ):
+                raise SpeedTrackerError("Choose a CSV or JSON file, not a profile database.")
             records = _load(repository, args.days)
             export_summary = calculate_statistics(records) if records else None
             path = EXPORTERS[args.format]().export(records, args.output, export_summary)

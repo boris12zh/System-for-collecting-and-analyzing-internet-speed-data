@@ -12,6 +12,7 @@ from PySide6.QtCore import QStandardPaths, Qt
 from PySide6.QtGui import QCloseEvent, QFont, QIcon
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QCheckBox,
     QComboBox,
     QFileDialog,
     QFrame,
@@ -81,6 +82,7 @@ class MainWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
         self._presenter: SpeedTrackerPresenter | None = None
+        self._shown_results: list[SpeedTestResult] = []
         self.setWindowTitle("Speed Tracker")
         if ICON_PATH.exists():  # also bundled next to this module in the .exe build
             self.setWindowIcon(QIcon(str(ICON_PATH)))
@@ -167,6 +169,9 @@ class MainWindow(QMainWindow):
         for label, days in PERIODS.items():
             self.period_combo.addItem(label, days)
         row.addWidget(self.period_combo)
+        self.group_by_day = QCheckBox("Group history by day")
+        self.group_by_day.toggled.connect(lambda _: self.show_history(self._shown_results))
+        row.addWidget(self.group_by_day)
         row.addStretch()
         return row
 
@@ -249,6 +254,9 @@ class MainWindow(QMainWindow):
         if not path:
             return None
         chosen = Path(path)
+        if chosen.suffix and chosen.suffix.lower() != f".{export_format}":
+            self.show_error(f"Choose a .{export_format} file, not a profile database.")
+            return None
         return chosen if chosen.suffix else chosen.with_suffix(f".{export_format}")
 
     def _export(self, export_format: str) -> None:
@@ -303,8 +311,25 @@ class MainWindow(QMainWindow):
 
     def show_history(self, results: Sequence[SpeedTestResult]) -> None:
         table = self.history_table
-        table.setRowCount(len(results))
-        for row, result in enumerate(results):
+        self._shown_results = list(results)
+        grouped = self.group_by_day.isChecked()
+        dates = {result.measured_at.astimezone().date() for result in results}
+        table.clearSpans()
+        table.clearContents()
+        table.setRowCount(len(results) + (len(dates) if grouped else 0))
+        row = 0
+        previous_day = None
+        for result in results:
+            day = result.measured_at.astimezone().date()
+            if grouped and day != previous_day:
+                heading = QTableWidgetItem(day.isoformat())
+                font = heading.font()
+                font.setBold(True)
+                heading.setFont(font)
+                table.setItem(row, 0, heading)
+                table.setSpan(row, 0, 1, len(HISTORY_COLUMNS))
+                row += 1
+                previous_day = day
             values = (
                 format_timestamp(result.measured_at),
                 format_number(result.download_mbps),
@@ -317,6 +342,7 @@ class MainWindow(QMainWindow):
                 if 1 <= column <= 3:
                     item.setTextAlignment(NUMBER_ALIGNMENT)
                 table.setItem(row, column, item)
+            row += 1
         has_rows = bool(results)
         table.setVisible(has_rows)
         self.history_empty_label.setVisible(not has_rows)

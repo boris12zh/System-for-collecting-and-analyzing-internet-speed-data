@@ -9,9 +9,10 @@ and fixing common problems.
 | What | Location |
 |---|---|
 | Installed program (per user, no admin) | `%LOCALAPPDATA%\Programs\Speed Tracker\` |
-| Measurement history (SQLite) | `%LOCALAPPDATA%\SpeedTracker\speed_tracker.db` |
+| Default profile: sign-in and history (SQLite) | `%LOCALAPPDATA%\SpeedTracker\profiles\personal.db` |
+| History from 1.0.0 (until protected with a profile) | `%LOCALAPPDATA%\SpeedTracker\speed_tracker.db` |
 | Log file (rotates at 1 MB, 3 old files kept) | `%LOCALAPPDATA%\SpeedTracker\logs\speed_tracker.log` |
-| Demo database (`scripts\demo.bat`) | `%LOCALAPPDATA%\SpeedTracker\demo.db` |
+| Demo databases (`scripts\demo.bat`, a new one per run) | `%LOCALAPPDATA%\SpeedTracker\demo-*.db` |
 | Version number (single source) | `src/speed_tracker/__init__.py` → `__version__` |
 
 Uninstalling removes only the program folder. The history and logs stay, so a
@@ -81,8 +82,8 @@ Windows recognizes upgrades and uninstalls.
 
 - **Project:** `scripts\backup.bat LABEL` creates `backups\speed-tracker_LABEL_[DATE].zip`
   (committed to GitHub as per-story snapshots; Git history is the main version control).
-- **A user's history:** close the app and copy `speed_tracker.db`. Restoring is
-  copying it back. Exports (`Export JSON…`) are a readable backup too.
+- **A user's history:** use *Profile → Copy profile…* or the `backup` command. To restore,
+  select the copy in the sign-in dialog; the username and password stay the same. Exports (`Export JSON…`) are a readable backup too.
 
 ## Troubleshooting
 

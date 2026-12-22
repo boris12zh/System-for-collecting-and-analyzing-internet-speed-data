@@ -1,11 +1,9 @@
 """Fill a separate DEMO database with realistic sample history.
 
 The values are generated, not measured: every row is labeled
-"Sample data (not measured)" in the server column. The real database is never
-touched unless you pass it explicitly with --db.
+"Sample data (not measured)" in the server column. Existing files are never overwritten.
 
     python scripts/demo_database.py                 # %LOCALAPPDATA%\\SpeedTracker\\demo.db
-    python scripts/demo_database.py --reset         # start the demo DB from scratch
     python -m speed_tracker --db "%LOCALAPPDATA%\\SpeedTracker\\demo.db"   # open it
 """
 
@@ -15,7 +13,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from speed_tracker.core.models import SpeedTestResult
-from speed_tracker.infrastructure.paths import get_data_directory, get_database_path
+from speed_tracker.infrastructure.paths import get_data_directory
+from speed_tracker.infrastructure.profiles import register_profile
 from speed_tracker.infrastructure.repository import SQLiteResultRepository
 
 SAMPLE_LABEL = "Sample data (not measured)"
@@ -60,22 +59,15 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Create sample history for demos.")
     parser.add_argument("--db", type=Path, default=default_demo_path())
     parser.add_argument("--days", type=int, default=14, help="days of history (default 14)")
-    parser.add_argument("--reset", action="store_true", help="delete the demo DB first")
     args = parser.parse_args()
-
     db_path: Path = args.db
-    if args.reset and db_path.exists():
-        if db_path.resolve() == get_database_path().resolve():
-            parser.error("refusing to --reset your real Speed Tracker database")
-        db_path.unlink()
-
+    register_profile(db_path, "demo", "demo-only-2026")
     repository = SQLiteResultRepository(db_path)
-    samples = generate(args.days, datetime.now(UTC))
-    for sample in samples:
+    for sample in generate(args.days, datetime.now(UTC)):
         repository.save(sample)
-    print(f"Added {len(samples)} SAMPLE results to {db_path}")
-    print(f"The demo database now holds {repository.count()} result(s).")
-    print(f'Open it with:  python -m speed_tracker --db "{db_path}"')
+    print(f"Added {repository.count()} SAMPLE results to {db_path}")
+    print("Demo sign-in: demo / demo-only-2026")
+    print(f'Open: python -m speed_tracker --db "{db_path}"')
 
 
 if __name__ == "__main__":
